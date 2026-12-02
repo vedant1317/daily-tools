@@ -70,6 +70,7 @@ class TokenApp(rumps.App):
         items.append(self.breakdown("Today", today, "sun.max"))
         items.append(self.breakdown("Last 7 days", tk.totals(con, tk.start_of_day(6)), "calendar"))
         items.append(self.breakdown("This month", tk.totals(con, tk.start_of_month()), "calendar.badge.clock"))
+        items.append(self.breakdown("All time", tk.totals(con, 0), "infinity"))
         items.append(rumps.separator)
 
         models = styled("By model", icon="cpu")
