@@ -10,11 +10,16 @@
   v sort [...]        run the Downloads sorter (same flags as `dlsort`)
   v run ALIAS         run an alias from config (also just `v ALIAS`)
   v config            open the config file
+
+  v clean             find regenerable junk (node_modules, .venv, caches) and delete what you pick
+  v new TEMPLATE NAME scaffold a project (react-vite, express-mongo, py-cli)
+  v week              your commits across all repos this week (--md / --copy)
+  v mongo CMD         local MongoDB: status, start, stop, ls, dump, restore
+  v setup export      snapshot Brewfile + dotfiles + bootstrap.sh for a new Mac
 """
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shlex
 import shutil
@@ -25,103 +30,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import clipdb
-from .config import CONFIG_PATH, DATA_DIR, HOME, expand, load
+from . import clean, clipdb, mongo, scaffold, setup, week
+from .config import CONFIG_PATH, load
+from .projects import get_projects, score
+from .ui import BOLD, DIM, GREEN, RED, RESET, YELLOW, confirm, copy_to_clipboard, die, tilde
 
-SUBCOMMANDS = {"proj", "p", "repos", "ports", "kill", "env", "clip", "snip", "sort", "run", "config"}
-PROJECTS_CACHE = DATA_DIR / "projects.json"
-CACHE_TTL = 24 * 3600
-
-BOLD, DIM, RED, GREEN, YELLOW, RESET = (
-    ("\033[1m", "\033[2m", "\033[31m", "\033[32m", "\033[33m", "\033[0m")
-    if sys.stdout.isatty()
-    else ("",) * 6
-)
-
-
-def tilde(p: str | Path) -> str:
-    s = str(p)
-    return "~" + s[len(str(HOME)):] if s.startswith(str(HOME)) else s
-
-
-def die(msg: str, code: int = 1) -> None:
-    print(f"{RED}{msg}{RESET}", file=sys.stderr)
-    sys.exit(code)
-
-
-def confirm(prompt: str) -> bool:
-    if not sys.stdin.isatty():
-        return False
-    return input(f"{prompt} [y/N] ").strip().lower() in ("y", "yes")
-
-
-def copy_to_clipboard(text: str) -> None:
-    subprocess.run(["pbcopy"], input=text.encode(), check=True)
-
-
-# ---------------------------------------------------------------- projects
-
-def scan_projects(cfg: dict) -> list[str]:
-    ignore = set(cfg["ignore"])
-    depth = int(cfg["scan_depth"])
-    found: set[str] = set()
-
-    def walk(d: str, level: int) -> None:
-        try:
-            entries = list(os.scandir(d))
-        except OSError:
-            return
-        if any(e.name == ".git" for e in entries):
-            found.add(d)
-            return  # don't descend into a repo
-        if level >= depth:
-            return
-        for e in entries:
-            if e.name.startswith(".") or e.name in ignore:
-                continue
-            try:
-                if e.is_dir(follow_symlinks=False):
-                    walk(e.path, level + 1)
-            except OSError:
-                continue
-
-    for root in cfg["project_roots"]:
-        walk(str(expand(root)), 0)
-    return sorted(found, key=lambda p: Path(p).name.lower())
-
-
-def get_projects(cfg: dict, refresh: bool = False) -> list[str]:
-    if not refresh and PROJECTS_CACHE.exists():
-        data = json.loads(PROJECTS_CACHE.read_text())
-        if time.time() - data.get("scanned_at", 0) < CACHE_TTL:
-            return data["projects"]
-    projects = scan_projects(cfg)
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    PROJECTS_CACHE.write_text(json.dumps({"scanned_at": time.time(), "projects": projects}))
-    return projects
-
-
-def _subsequence(q: str, s: str) -> bool:
-    it = iter(s)
-    return all(c in it for c in q)
-
-
-def score(query: str, path: str) -> int:
-    q = query.lower()
-    name = Path(path).name.lower()
-    rel = tilde(path).lower()
-    if name == q:
-        return 100
-    if name.startswith(q):
-        return 80
-    if q in name:
-        return 60
-    if q in rel:
-        return 40
-    if _subsequence(q, name):
-        return 20
-    return 0
-
+SUBCOMMANDS = {"proj", "p", "repos", "ports", "kill", "env", "clip", "snip", "sort", "run", "config",
+               "clean", "new", "week", "mongo", "setup"}
 
 def pick(matches: list[str]) -> str | None:
     for i, p in enumerate(matches, 1):
@@ -495,6 +410,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("run", help="run an alias from config")
     s.add_argument("alias")
     s.add_argument("extra", nargs=argparse.REMAINDER)
+
+    for mod in (clean, scaffold, week, mongo, setup):
+        mod.register(sub)
 
     s = sub.add_parser("config", help="open the config file")
     s.set_defaults(fn=cmd_config)

@@ -39,6 +39,35 @@ v sort -n           dlsort dry run
 v deploy            any alias from [v.aliases] runs in the current dir
 ```
 
+### Dev-machine commands
+
+```
+v clean -n                     list regenerable junk + sizes (node_modules, .venv, .next, caches)
+v clean                        same, then pick: 1,3-5 · idle · all (asks before deleting)
+v clean --select idle -y       non-interactive: projects untouched ≥60 days (--idle N)
+
+v new react-vite my-app [--ts] official create-vite + CI, .env.example, README
+v new express-mongo my-api     Express 5 + Mongoose, env check at boot, /api/health, tests
+v new py-cli my-tool           uv package, argparse CLI, pytest + ruff, CI
+                               (--dir PARENT, --no-install, --open)
+
+v week                         your commits across all repos, last 7 days
+v week --days 14 | --since 2026-11-01 | --copy (markdown to clipboard) | --md
+
+v mongo status                 service, version, port, data size
+v mongo start | stop | restart
+v mongo ls                     databases + sizes
+v mongo dump DB                → ~/Backups/mongo/DB-YYYYmmdd-HHMM.archive.gz
+v mongo restore FILE [--to DB] [--drop]   asks first
+                               (--uri or $MONGO_URI for Atlas/another server; passwords are masked)
+
+v setup export                 → ~/Developer/dotfiles: Brewfile (incl. npm globals), dotfiles with
+                               secrets redacted, bootstrap.sh for a new Mac (--to DIR)
+```
+
+`v clean` only flags `.venv`/`venv`/`env` that contain `pyvenv.cfg`, and `dist`/`build`/`out`/`target`
+only when they're gitignored inside a repo. It never deletes outside your home folder.
+
 `cd` into a repo (add to `~/.zshrc`):
 
 ```bash
