@@ -1,9 +1,8 @@
 """tokend — menu-bar Claude Code token counter.
 
-Status item: a template SF Symbol gauge (adapts to light/dark menu bars) plus the
-token count in the current 5-hour window (or today when idle), in monospaced
-digits so it doesn't jitter as it updates. The menu uses right-aligned numbers,
-SF Symbols and secondary-colour detail rows. Refreshes every 30s.
+Status item: a template SF Symbol gauge plus the token count in the current
+5-hour window (or today, dimmed, when idle) in monospaced digits. The menu
+breaks it down by period, model, project and day. Refreshes every 30s.
 """
 from __future__ import annotations
 
@@ -12,72 +11,13 @@ import sys
 import time
 
 import rumps
-from AppKit import (
-    NSApplication,
-    NSAttributedString,
-    NSColor,
-    NSFont,
-    NSFontAttributeName,
-    NSFontWeightMedium,
-    NSFontWeightRegular,
-    NSForegroundColorAttributeName,
-    NSImage,
-    NSImageLeading,
-    NSImageSymbolConfiguration,
-    NSMutableParagraphStyle,
-    NSParagraphStyleAttributeName,
-    NSTextAlignmentRight,
-    NSTextTab,
-)
+from AppKit import NSApplication
 
 from . import tokens as tk
+from .menubar import paint_status, paint_when_ready, styled
 
 REFRESH_SECONDS = 30
 STATUS_SYMBOL = "gauge.with.needle"
-VALUE_COLUMN = 220  # points: where right-aligned numbers end in the menu
-
-
-def _noop(_sender) -> None:
-    """Info rows get a callback so they render in normal (not greyed) text."""
-
-
-def symbol(name: str, size: float, weight=NSFontWeightMedium):
-    img = NSImage.imageWithSystemSymbolName_accessibilityDescription_(name, None)
-    if img is None:
-        return None
-    cfg = NSImageSymbolConfiguration.configurationWithPointSize_weight_(size, weight)
-    img = img.imageWithSymbolConfiguration_(cfg)
-    img.setTemplate_(True)
-    return img
-
-
-def _tabbed() -> NSMutableParagraphStyle:
-    style = NSMutableParagraphStyle.alloc().init()
-    style.setTabStops_([NSTextTab.alloc().initWithTextAlignment_location_options_(
-        NSTextAlignmentRight, VALUE_COLUMN, {})])
-    return style
-
-
-TABBED = _tabbed()
-
-
-def styled(label: str, value: str | None = None, *, icon: str | None = None,
-           secondary: bool = False, small: bool = False, callback=_noop) -> rumps.MenuItem:
-    """Menu row with the value right-aligned in a column and monospaced digits."""
-    key = label if value is None else f"{label} {value}"  # rumps keys items by title
-    item = rumps.MenuItem(key, callback=callback)
-    size = NSFont.smallSystemFontSize() if small else NSFont.systemFontSize()
-    attrs = {
-        NSFontAttributeName: NSFont.monospacedDigitSystemFontOfSize_weight_(size, NSFontWeightRegular),
-        NSParagraphStyleAttributeName: TABBED,
-    }
-    if secondary:
-        attrs[NSForegroundColorAttributeName] = NSColor.secondaryLabelColor()
-    text = label if value is None else f"{label}\t{value}"
-    item._menuitem.setAttributedTitle_(NSAttributedString.alloc().initWithString_attributes_(text, attrs))
-    if icon:
-        item._menuitem.setImage_(symbol(icon, 13, NSFontWeightRegular))
-    return item
 
 
 class TokenApp(rumps.App):
@@ -89,34 +29,14 @@ class TokenApp(rumps.App):
         self.refresh()
         self.timer = rumps.Timer(lambda _t: self.refresh(), REFRESH_SECONDS)
         self.timer.start()
-        # the NSStatusItem only exists once the run loop starts; style it right after
-        self.boot = rumps.Timer(self._first_paint, 0.1)
-        self.boot.start()
+        self.boot = paint_when_ready(self, self._paint)
 
-    # ------------------------------------------------------------ status item
-    def _first_paint(self, timer) -> None:
-        if self._paint_status():
-            timer.stop()
-
-    def _paint_status(self) -> bool:
-        nsapp = getattr(self, "_nsapp", None)
-        item = getattr(nsapp, "nsstatusitem", None)
-        if item is None:
-            return False
-        button = item.button()
-        if button.image() is None:
-            button.setImage_(symbol(STATUS_SYMBOL, 14))
-            button.setImagePosition_(NSImageLeading)
+    def _paint(self) -> bool:
         text, idle = self.status
-        size = NSFont.menuBarFontOfSize_(0).pointSize()
-        attrs = {NSFontAttributeName: NSFont.monospacedDigitSystemFontOfSize_weight_(size, NSFontWeightMedium)}
-        if idle:
-            attrs[NSForegroundColorAttributeName] = NSColor.secondaryLabelColor()
-        button.setAttributedTitle_(NSAttributedString.alloc().initWithString_attributes_(f" {text}", attrs))
-        button.setToolTip_("Claude Code tokens — current 5h window" if not idle else "Claude Code tokens — today")
-        return True
+        return paint_status(self, icon=STATUS_SYMBOL, text=text, dim=idle,
+                            tooltip="Claude Code tokens — today" if idle
+                            else "Claude Code tokens — current 5-hour window")
 
-    # ------------------------------------------------------------ menu
     def breakdown(self, label: str, t: dict, icon: str) -> rumps.MenuItem:
         item = styled(label, tk.fmt(t["fresh"]), icon=icon)
         for name, key in (("Input", "input"), ("Output", "output"),
@@ -186,7 +106,7 @@ class TokenApp(rumps.App):
 
         self.menu.clear()
         self.menu.update(items)
-        self._paint_status()
+        self._paint()
 
     def open_report(self, _sender) -> None:
         script = 'tell application "Terminal" to do script "v tokens"\ntell application "Terminal" to activate'
