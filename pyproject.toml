@@ -1,7 +1,7 @@
 [project]
 name = "daily-tools"
 version = "0.1.0"
-description = "Personal macOS tools: v (launcher CLI), clipd (clipboard history), dlsort (Downloads sorter)"
+description = "Personal macOS tools: v (launcher CLI), clipd (clipboard history), dlsort (Downloads sorter), tokend (token counter)"
 requires-python = ">=3.12"
 dependencies = ["rumps>=0.4.0"]
 
@@ -9,6 +9,7 @@ dependencies = ["rumps>=0.4.0"]
 v = "daily_tools.v:main"
 clipd = "daily_tools.clipd:main"
 dlsort = "daily_tools.dlsort:main"
+tokend = "daily_tools.tokend:main"
 
 [build-system]
 requires = ["hatchling"]

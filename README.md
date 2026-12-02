@@ -8,6 +8,7 @@ no network, no AI.
 | `v` | launcher CLI: open repos, repo status, ports, kill port, `.env` check, aliases |
 | `clipd` | 📋 menu-bar clipboard history + snippets (starts at login) |
 | `dlsort` | sorts `~/Downloads` into category folders, archives old files, renames screenshots |
+| `tokend` | 📊 menu-bar Claude Code token counter (starts at login); `v tokens` for the full report |
 
 ## Install
 
@@ -93,3 +94,19 @@ the terminal has access. The launchd agent runs python directly, so if
 `~/Library/Logs/daily-tools/local.daily-tools.dlsort.log` shows "permission denied", add
 `~/.local/share/uv/python/cpython-3.12-macos-aarch64-none/bin/python3.12` to
 System Settings → Privacy & Security → Full Disk Access (or Files & Folders → Downloads if offered).
+
+## tokend / v tokens
+
+Reads the transcripts Claude Code writes to `~/.claude/projects` (CLI, desktop Code tab, subagents)
+and keeps a de-duplicated index in `~/.local/share/daily-tools/tokens.db`. Only new bytes are parsed
+on each refresh (every 30s).
+
+- Menu-bar title: tokens in the current **5-hour window** (Claude plans meter usage per 5h session),
+  or today's total when idle.
+- Menu: 5h window (with reset time), today, last 7 days, this month (each with an input / output /
+  cache write / cache read breakdown), plus by model, by project (git repo root) and by day.
+- `v tokens [--days N]`: the same report in the terminal, with a per-day bar chart.
+
+Headline numbers are input + output + cache writes. Cache reads (re-reading context already in the
+cache) are shown separately because they dwarf everything else. claude.ai chats are not logged
+locally, so they are not counted.

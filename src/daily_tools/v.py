@@ -16,6 +16,7 @@
   v week              your commits across all repos this week (--md / --copy)
   v mongo CMD         local MongoDB: status, start, stop, ls, dump, restore
   v setup export      snapshot Brewfile + dotfiles + bootstrap.sh for a new Mac
+  v tokens            Claude Code token usage: 5h window, today, week, month
 """
 from __future__ import annotations
 
@@ -30,13 +31,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import clean, clipdb, mongo, scaffold, setup, week
+from . import clean, clipdb, mongo, scaffold, setup, tokens, week
 from .config import CONFIG_PATH, load
 from .projects import get_projects, score
 from .ui import BOLD, DIM, GREEN, RED, RESET, YELLOW, confirm, copy_to_clipboard, die, tilde
 
 SUBCOMMANDS = {"proj", "p", "repos", "ports", "kill", "env", "clip", "snip", "sort", "run", "config",
-               "clean", "new", "week", "mongo", "setup"}
+               "clean", "new", "week", "mongo", "setup", "tokens"}
 
 def pick(matches: list[str]) -> str | None:
     for i, p in enumerate(matches, 1):
@@ -411,7 +412,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("alias")
     s.add_argument("extra", nargs=argparse.REMAINDER)
 
-    for mod in (clean, scaffold, week, mongo, setup):
+    for mod in (clean, scaffold, week, mongo, setup, tokens):
         mod.register(sub)
 
     s = sub.add_parser("config", help="open the config file")
